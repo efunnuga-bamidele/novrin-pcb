@@ -1,0 +1,70 @@
+import Foundation
+
+struct Union {
+    private var up: [Int32]
+    init(_ n: Int) { up = (0..<Int32(n)).map { $0 } }
+    mutating func root(_ i: Int) -> Int { var i = Int32(i); while up[Int(i)] != i { up[Int(i)] = up[Int(up[Int(i)])]; i = up[Int(i)] }; return Int(i) }
+    mutating func join(_ a: Int, _ b: Int) { let a = root(a), b = root(b); if a != b { up[max(a, b)] = Int32(min(a, b)) } }
+}
+
+/// What is connected by copper, and what is still missing.
+public struct Joins: Sendable {
+    public struct Open: Sendable, Hashable {
+        public let net: Int
+        /// Index in the items of the copper: always pads.
+        public let from, to: Int
+        public let a, b: Pt
+    }
+    /// Group of each item; areas come after the items.
+    public let group: [Int]
+    public let open: [Open]
+    /// Groups with at least one pad.
+    public let withPad: Set<Int>
+
+    public init(_ c: Copper, _ f: Fill) {
+        let n = c.items.count, areas = f.zones.flatMap { z in z.pieces.map { (z, $0) } }
+        var u = Union(n + areas.count)
+        for i in 0..<n {
+            let a = c.items[i]
+            guard a.net != 0 else { continue }
+            c.grid.each(c.boxes[i]) { j in
+                guard j > i else { return }
+                let b = c.items[j]
+                if a.net == b.net, a.layers & b.layers != 0, a.blob.joins(b.blob) { u.join(i, j) }
+            }
+        }
+        for (k, (z, a)) in areas.enumerated() where z.net > 0 {
+            c.grid.each(a.box) { j in
+                let b = c.items[j]
+                if b.net == z.net, b.layers & z.layer.bit != 0, a.joins(b.blob) { u.join(n + k, j) }
+            }
+        }
+        let group = (0..<n + areas.count).map { u.root($0) }
+        self.group = group
+        var pads: [Int: [Int]] = [:], with: Set<Int> = []
+        for i in 0..<n where c.items[i].isPad { with.insert(group[i]); if c.items[i].net > 0 { pads[c.items[i].net, default: []].append(i) } }
+        withPad = with
+        open = pads.keys.sorted().flatMap { Self.missing($0, pads[$0]!, c, group) }
+    }
+    /// The shortest lines that connect all groups of one net: grown from the first pad.
+    static func missing(_ net: Int, _ pads: [Int], _ c: Copper, _ group: [Int]) -> [Open] {
+        let g = pads.map { group[$0] }
+        guard let first = g.first, g.contains(where: { $0 != first }) else { return [] }
+        let at = pads.map { c.items[$0].at }, n = pads.count
+        var near = [Double](repeating: .infinity, count: n), from = [Int](repeating: -1, count: n), isIn = [Bool](repeating: false, count: n), out: [Open] = []
+        func take(_ k: Int) {
+            // The whole group comes along
+            for i in 0..<n where !isIn[i] && g[i] == g[k] { isIn[i] = true }
+        }
+        func look(_ k: Int) { for i in 0..<n where g[i] == g[k] { for j in 0..<n where !isIn[j] { let d = at[i].distance(at[j]); if d < near[j] { near[j] = d; from[j] = i } } } }
+        take(0); look(0)
+        while true {
+            var best = -1
+            for i in 0..<n where !isIn[i] && (best < 0 || near[i] < near[best]) { best = i }
+            guard best >= 0 else { return out }
+            let o = from[best]
+            out.append(Open(net: net, from: pads[o], to: pads[best], a: at[o], b: at[best]))
+            take(best); look(best)
+        }
+    }
+}
