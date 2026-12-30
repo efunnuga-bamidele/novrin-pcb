@@ -60,7 +60,7 @@ The pin has the number that is printed in the diagram; where one part has a numb
 
 **From KiCad**: the netlist with `(export (version …) (components …) (nets …))`. Other forms are refused.
 
-**When the diagram changes**, the differences are listed first: new parts, missing parts, other values, pins on another net, nets with a new name. Nothing changes before the yes. Placed parts, their footprints and tracks stay. Parts that are missing in the diagram are only removed when the user says so. Tracks follow the pads they are connected to when their net has another name now.
+**When the diagram changes**, the differences are listed first: new parts, missing parts, other values, pins on another net, nets with a new name. Nothing changes before the yes. Placed parts, their footprints and tracks stay. Parts that are missing in the diagram are only removed when the user says so. Tracks follow the pads they are connected to when their net has another name now. A net split off from others keeps the class with the largest distance among them, so that mains stays mains; the list names it. Two parts with one name on the board stop the comparison.
 
 **Pins and pads** are matched by their exact name. A pin without a pad is a fault with its name; the user can say which pad it is. It is never guessed. For pins and part names `−` and `-` count as the same sign; for names of nets they do not, as in Novrin Schematic. Two nets cannot have one name.
 

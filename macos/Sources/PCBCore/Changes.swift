@@ -9,8 +9,11 @@ public struct Changes: Sendable {
     private let circuit: Circuit
     public var isEmpty: Bool { lines.isEmpty }
 
-    public init(_ b: Board, _ c: Circuit) {
+    /// Parts are found by their names, so no two may have the same one.
+    public init(_ b: Board, _ c: Circuit) throws(Trouble) {
         circuit = c
+        var names: Set<String> = []
+        for p in b.parts where !names.insert(Texts.key(p.name)).inserted { throw Trouble(.refused, p.name.isEmpty ? "Two parts on the board have no name. Give them names, then read the diagram again." : "Two parts on the board are called \(p.name). Give one of them another name, then read the diagram again.") }
         let old = Dictionary(b.parts.map { (Texts.key($0.name), $0) }) { a, _ in a }, new = Set(c.items.map { Texts.key($0.name) })
         for i in c.items {
             guard let p = old[Texts.key(i.name)] else { lines.append(Line(kind: .new, text: "New part \(i.name)\(i.value.isEmpty ? "" : ", \(i.value)")")); continue }
@@ -22,14 +25,14 @@ public struct Changes: Sendable {
         // Pins that change their net
         let after = apply(to: b, removeGone: false, follow: false)
         func where_(_ b: Board) -> [Circuit.Pin: Net] { var m: [Circuit.Pin: Net] = [:]; let n = Dictionary(b.parts.map { ($0.id, $0.name) }) { a, _ in a }; for x in b.nets { for p in x.pins { m[Circuit.Pin(n[p.part] ?? "?", p.pin)] = x } }; return m }
-        let from = where_(b), to = where_(after)
-        for n in after.nets { if let o = b.net(n.id), o.name != n.name { lines.append(Line(kind: .net, text: "Net \(o.name) is called \(n.name) now")) } }
+        let from = where_(b), to = where_(after), before = Dictionary(b.nets.map { ($0.id, $0) }) { a, _ in a }, still = Set(after.nets.map(\.id))
+        for n in after.nets { if let o = before[n.id], o.name != n.name { lines.append(Line(kind: .net, text: "Net \(o.name) is called \(n.name) now")) } }
         for p in Set(from.keys).union(to.keys).sorted(by: { $0.part != $1.part ? Texts.before($0.part, $1.part) : Texts.before($0.pin, $1.pin) }) where from[p]?.id != to[p]?.id {
             guard old[Texts.key(p.part)] != nil else { continue }
-            lines.append(Line(kind: .net, text: "\(p.part) pin \(p.pin): \(from[p].map { "from \($0.name)" } ?? "new") \(to[p].map { "to \($0.name)" } ?? "to no net")"))
+            lines.append(Line(kind: .net, text: "\(p.part) pin \(p.pin): \(from[p].map { "from \($0.name)" } ?? "new") \(to[p].map { "to \($0.name)" } ?? "to no net")\(from[p].flatMap { o in to[p].flatMap { o.group == $0.group ? nil : ". Its class was \(o.group) and is \($0.group) now" } } ?? "")"))
         }
-        for n in after.nets where b.net(n.id) == nil { lines.append(Line(kind: .new, text: "New net \(n.name) with \(n.pins.count) \(n.pins.count == 1 ? "pin" : "pins")")) }
-        for n in b.nets where after.net(n.id) == nil { lines.append(Line(kind: .gone, text: "Net \(n.name) goes away")) }
+        for n in after.nets where before[n.id] == nil { lines.append(Line(kind: .new, text: "New net \(n.name) with \(n.pins.count) \(n.pins.count == 1 ? "pin" : "pins")\(n.group == NetClass.standard ? "" : ", class \(n.group)")")) }
+        for n in b.nets where !still.contains(n.id) { lines.append(Line(kind: .gone, text: "Net \(n.name) goes away")) }
     }
 
     /// The board with all changes. Places, footprints and tracks stay.
@@ -37,11 +40,12 @@ public struct Changes: Sendable {
     private func apply(to old: Board, removeGone: Bool, follow: Bool) -> Board {
         var b = old
         var ids: [String: Int] = [:]
-        for p in b.parts { ids[Texts.key(p.name)] = p.id }
+        var index: [Int: Int] = [:]
+        for (i, p) in b.parts.enumerated() { ids[Texts.key(p.name)] = p.id; index[p.id] = i }
         var fresh: [Int] = []
         for i in circuit.items {
-            if ids[Texts.key(i.name)] == nil { let p = Part(id: b.newID(), name: i.name, at: .zero); ids[Texts.key(i.name)] = p.id; b.parts.append(p); fresh.append(p.id) }
-            let k = b.parts.firstIndex { $0.id == ids[Texts.key(i.name)]! }!
+            if ids[Texts.key(i.name)] == nil { let p = Part(id: b.newID(), name: i.name, at: .zero); ids[Texts.key(i.name)] = p.id; index[p.id] = b.parts.count; b.parts.append(p); fresh.append(p.id) }
+            let k = index[ids[Texts.key(i.name)]!]!
             b.parts[k].value = i.value; b.parts[k].order = i.order; b.parts[k].kind = i.kind; b.parts[k].wish = i.wish
         }
         if b.title.isEmpty { b.title = circuit.title }
@@ -59,19 +63,25 @@ public struct Changes: Sendable {
             for p in n.1 { if let h = holder[p], !taken.contains(h) { count[h, default: 0] += 1 } }
             if let best = count.max(by: { ($0.value, -$0.key) < ($1.value, -$1.key) }) { match[i] = best.key; taken.insert(best.key) }
         }
-        var nets: [Net] = []
+        var nets: [Net] = [], kept: Set<Int> = [], names = Set(new.map { Texts.name($0.0.name) })
+        let was = Dictionary(old.nets.map { ($0.id, $0) }) { a, _ in a }, classes = Dictionary(old.classes.map { ($0.name, $0) }) { a, _ in a }
         for o in old.nets where !taken.contains(o.id) {
             // Only pins of parts the diagram does not know stay
             var o = o
             o.pins.removeAll { known.contains($0.part) }
-            if !o.pins.isEmpty { nets.append(o) }
+            guard !o.pins.isEmpty else { continue }
+            // Its name can belong to another net now
+            if !names.insert(Texts.name(o.name)).inserted { var k = 2; while !names.insert(Texts.name("\(o.name)_\(k)")).inserted { k += 1 }; o.name += "_\(k)" }
+            kept.insert(o.id); nets.append(o)
         }
         for (i, n) in new.enumerated() {
-            let o = old.net(match[i])
-            nets.append(Net(id: match[i] ?? b.newID(), name: n.0.name, group: o?.group ?? NetClass.standard, pins: n.1 + (o?.pins.filter { !known.contains($0.part) } ?? [])))
+            let o = match[i].flatMap { was[$0] }
+            // A net split off from others keeps the largest distance of them, so that mains stays mains
+            let group = o?.group ?? n.1.compactMap { holder[$0].flatMap { was[$0] }.flatMap { classes[$0.group] } }.max { $0.clearance < $1.clearance }?.name ?? NetClass.standard
+            nets.append(Net(id: match[i] ?? b.newID(), name: n.0.name, group: group, pins: n.1 + (o?.pins.filter { !known.contains($0.part) } ?? [])))
         }
         b.nets = nets.sorted { Texts.before($0.name, $1.name) }
-        if removeGone { let g = Set(gone.map(Texts.key)); for i in b.parts.indices where g.contains(Texts.key(b.parts[i].name)) { b.parts[i].isLocked = false }; b.remove(Set(b.parts.filter { g.contains(Texts.key($0.name)) }.map { .part($0.id) })) }
+        if removeGone { let g = Set(gone.map(Texts.key)); for i in b.parts.indices where g.contains(Texts.key(b.parts[i].name)) { b.parts[i].isLocked = false }; b.remove(Set(b.parts.filter { g.contains(Texts.key($0.name)) }.map { .part($0.id) })); b.nets.removeAll { kept.contains($0.id) && $0.pins.isEmpty } }
         if follow { b.followPads(from: old) }
         return b
     }
@@ -96,7 +106,13 @@ extension Board {
     /// Tracks, vias and areas take the net of the pads they are connected to, when these have another one now.
     public mutating func followPads(from old: Board) {
         let c = Copper(old)
-        guard let f = Fill(old, c) else { return }
+        guard let f = Fill(old, c) else {
+            let alive = Set(nets_: self.nets)
+            for i in tracks.indices where !alive.contains(tracks[i].net) { tracks[i].net = 0 }
+            for i in vias.indices where !alive.contains(vias[i].net) { vias[i].net = 0 }
+            for i in zones.indices where !alive.contains(zones[i].net) { zones[i].net = 0 }
+            return
+        }
         let j = Joins(c, f), now = Copper(self)
         var padNet: [Ref: Int] = [:]
         for i in now.items where i.isPad { padNet[i.ref] = i.net }

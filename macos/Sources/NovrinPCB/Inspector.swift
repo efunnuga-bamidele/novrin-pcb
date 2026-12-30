@@ -335,9 +335,10 @@ private struct ClassView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 if index == 0 { Text(group.name).font(.system(size: 13, weight: .semibold)) } else {
-                    TextEntry(title: "Name of the class", text: group.name, hasTitle: false) { t in
+                    ValueEntry("Name of the class", name: group.name) { t in
+                        if model.board.classes.indices.contains(where: { $0 != index && model.board.classes[$0].name == t }) { return "There is a class with this name." }
                         let old = group.name
-                        model.perform("Name of a class", key: "class\(index)n") { b in guard b.classes.indices.contains(index) else { return }; let was = b.classes[index].name; b.classes[index].name = t; for i in b.nets.indices where b.nets[i].group == was || b.nets[i].group == old { b.nets[i].group = t } }
+                        return model.attempt("Name of a class", key: "class\(index)n") { b in guard b.classes.indices.contains(index) else { return }; let was = b.classes[index].name; b.classes[index].name = t; for i in b.nets.indices where b.nets[i].group == was || b.nets[i].group == old { b.nets[i].group = t } }
                     }
                     IconButton(symbol: "trash", help: "Delete the class \(group.name)") { model.perform("Delete a class") { b in b.classes.remove(at: index); for i in b.nets.indices where b.nets[i].group == group.name { b.nets[i].group = NetClass.standard } } }
                 }
@@ -393,7 +394,10 @@ private struct NetsView: View {
         }
     }
     @ViewBuilder private func details(_ n: Net, _ open: Int) -> some View {
-        TextEntry(title: "Name", text: n.name) { t in model.perform("Name of a net", key: "net\(n.id)") { b in if let i = b.nets.firstIndex(where: { $0.id == n.id }) { b.nets[i].name = t } } }
+        ValueEntry("Name", name: n.name) { t in
+            if model.board.nets.contains(where: { $0.id != n.id && Texts.name($0.name) == Texts.name(t) }) { return "There is a net with this name." }
+            return model.attempt("Name of a net", key: "net\(n.id)") { b in if let i = b.nets.firstIndex(where: { $0.id == n.id }) { b.nets[i].name = t } }
+        }.id(n.id)
         Pick("Class", n.group, model.board.classes.map { ($0.name, $0.name) }) { g in model.perform("Class of a net") { b in if let i = b.nets.firstIndex(where: { $0.id == n.id }) { b.nets[i].group = g } } }
         let names = Dictionary(model.board.parts.map { ($0.id, $0.name) }) { a, _ in a }
         Text(n.pins.map { "\(names[$0.part] ?? "?")·\($0.pin)" }.sorted(by: Texts.before).joined(separator: "  ")).font(.system(size: 12)).foregroundStyle(Tone.secondary).fixedSize(horizontal: false, vertical: true)

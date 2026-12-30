@@ -49,7 +49,7 @@ public enum DXF {
             var o = [try nm(f.0)]
             for i in 0..<(isClosed ? p.count : p.count - 1) {
                 let (a, b) = p[i], e = p[(i + 1) % p.count].0
-                if b != 0, b.isFinite, abs(b) < 1000, a.x != e.x || a.y != e.y {
+                if abs(b) > 1e-7, abs(b) < 1000, a.x != e.x || a.y != e.y {
                     // A bulge is the tangent of a quarter of the angle
                     let sweep = 4 * atan(b), dx = e.x - a.x, dy = e.y - a.y, k = (1 - b * b) / (4 * b), c = P((a.x + e.x) / 2 - dy * k, (a.y + e.y) / 2 + dx * k), r = hypot(a.x - c.x, a.y - c.y)
                     let u = unit * 1e6
@@ -72,14 +72,17 @@ public enum DXF {
             let at = k + 1..<n
             func num(_ c: Int) throws(Trouble) -> Double? { guard let i = at.first(where: { codes[$0] == c }) else { return nil }; guard let v = Double(word(i)), v.isFinite else { throw wrong }; return v }
             func need(_ c: Int) throws(Trouble) -> Double { guard let v = try num(c) else { throw wrong }; return v }
+            func flags() throws(Trouble) -> Int { let v = try num(70) ?? 0; guard abs(v) < 1e6 else { throw wrong }; return Int(v) }
             let flip = (try num(230) ?? 1) < 0 ? -1.0 : 1.0
             total += 1
-            guard total < 200_000 else { throw Trouble(.refused, "The drawing has too many things in it for an outline.") }
+            guard total < 50_000 else { throw Trouble(.refused, "The drawing has too many things in it for an outline.") }
             switch kind {
             case "LINE": open.append([try nm((try need(10), try need(20))), try nm((try need(11), try need(21)))])
             case "CIRCLE":
-                let r = try need(40), d = Int((r * unit * 1e6).rounded()) * 2
-                guard d > 0, d <= 1000 * mm else { throw wrong }
+                let r = try need(40)
+                guard r > 0, r * unit <= 500 else { throw wrong }
+                let d = Int((r * unit * 1e6).rounded()) * 2
+                guard d > 0 else { throw wrong }
                 out.holes.append((try nm((flip * (try need(10)), try need(20))), d))
             case "ARC":
                 let c = P(flip * (try need(10)), try need(20)), r = try need(40)
@@ -93,11 +96,11 @@ public enum DXF {
             case "LWPOLYLINE":
                 var p: [(P, Double)] = []
                 for i in at { guard [10, 20, 42].contains(codes[i]) else { continue }; guard let v = Double(word(i)), v.isFinite else { throw wrong }; if codes[i] == 10 { p.append(((flip * v, 0), 0)) } else if !p.isEmpty { if codes[i] == 20 { p[p.count - 1].0.y = v } else { p[p.count - 1].1 = flip * v } } }
-                let isClosed = (Int(try num(70) ?? 0) & 1) == 1, q = try bulged(p, closed: isClosed)
+                let isClosed = (try flags() & 1) == 1, q = try bulged(p, closed: isClosed)
                 if isClosed { closed.append(q) } else if q.count > 1 { open.append(q) }
             case "POLYLINE":
-                poly = []; polyClosed = (Int(try num(70) ?? 0) & 1) == 1; polyFlip = flip
-                if Int(try num(70) ?? 0) & 0x58 != 0 { left["surface", default: 0] += 1; poly = nil }
+                poly = []; polyClosed = (try flags() & 1) == 1; polyFlip = flip
+                if try flags() & 0x58 != 0 { left["surface", default: 0] += 1; poly = nil }
             case "VERTEX": if poly != nil { poly!.append(((polyFlip * (try need(10)), try need(20)), polyFlip * (try num(42) ?? 0))) }
             case "SEQEND": if let p = poly { let q = try bulged(p, closed: polyClosed); if polyClosed { closed.append(q) } else if q.count > 1 { open.append(q) } }; poly = nil
             default: left[kind.prefix(20).lowercased(), default: 0] += 1

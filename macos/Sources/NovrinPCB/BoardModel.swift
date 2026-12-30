@@ -199,7 +199,7 @@ enum Tool: Hashable {
                 self.routing = nil; self.router = nil
                 guard self.revision == n else { return self.say("The board was changed meanwhile, so nothing was connected.") }
                 if made > 0 { self.perform(made == 1 ? "Connect by itself" : "Connect \(made) by themselves") { $0 = end } }
-                self.say(wasStopped ? "Stopped. \(made) connected." : not == 0 ? "\(made) connected. Every one passed the check." : "\(made) connected. For \(not) no way was found that passes the check: move something, or draw it by hand.")
+                self.say(wasStopped ? "Stopped. \(made) connected." : not == 0 ? "\(made) connected. Every one passed the check." : "\(made) connected. For \(not) no way was found that passes the check: move something, or draw it by hand. Parts beside the board have to be put on it first.")
             }
         }
     }
@@ -356,7 +356,7 @@ enum Tool: Hashable {
 
     /// Reads a diagram or a netlist and lists what is different. Nothing is changed yet.
     func propose(_ data: Data, name: String) throws(Trouble) {
-        let c = try Circuit.read(data), x = Changes(board, c)
+        let c = try Circuit.read(data), x = try Changes(board, c)
         guard !x.isEmpty else { return say("“\(name)” has the same parts and connections as the board.") }
         proposal = Proposal(name: name, changes: x, revision: revision)
     }

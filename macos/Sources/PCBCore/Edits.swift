@@ -31,11 +31,8 @@ extension Board {
         if let x { parts[i].at.x = 2 * x - parts[i].at.x }
     }
     public mutating func remove(_ r: Set<Ref>) {
-        parts.removeAll { p in
-            guard r.contains(.part(p.id)), !p.isLocked else { return false }
-            for i in nets.indices { nets[i].pins.removeAll { $0.part == p.id } }
-            return true
-        }
+        let gone = Set(parts.filter { r.contains(.part($0.id)) && !$0.isLocked }.map(\.id))
+        if !gone.isEmpty { parts.removeAll { gone.contains($0.id) }; for i in nets.indices { nets[i].pins.removeAll { gone.contains($0.part) } } }
         tracks.removeAll { r.contains(.track($0.id)) }; vias.removeAll { r.contains(.via($0.id)) }; zones.removeAll { r.contains(.zone($0.id)) }
         keepouts.removeAll { r.contains(.keepout($0.id)) }; holes.removeAll { r.contains(.hole($0.id)) }; cutouts.removeAll { r.contains(.cutout($0.id)) }
         notes.removeAll { r.contains(.note($0.id)) }; lines.removeAll { r.contains(.line($0.id)) }

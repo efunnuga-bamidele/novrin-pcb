@@ -124,8 +124,10 @@ public enum Geo {
     }
     /// Points on an arc, not the first one. No point between them is farther than `near` from the arc.
     public static func arc(_ c: (x: Double, y: Double), _ r: Double, from: Double, sweep: Double, near: Double = 2000) -> [Pt] {
-        let step = 2 * acos(max(0.5, 1 - near / max(r, near * 2))), n = min(2000, max(1, Int((abs(sweep) / step).rounded(.up))))
-        return (1...n).map { let a = from + sweep * Double($0) / Double(n); return Pt(Int((c.x + r * cos(a)).rounded()), Int((c.y + r * sin(a)).rounded())) }
+        let step = 2 * acos(max(0.5, 1 - near / max(r, near * 2))), turns = abs(sweep) / step, n = turns.isFinite ? Int(min(2000, max(1, turns.rounded(.up)))) : 2000
+        // Numbers from files can be anything; far away is refused by whoever asked
+        func whole(_ v: Double) -> Int { v.isNaN ? 0 : Int(min(1e15, max(-1e15, v)).rounded()) }
+        return (1...n).map { let a = from + sweep * Double($0) / Double(n); return Pt(whole(c.x + r * cos(a)), whole(c.y + r * sin(a))) }
     }
     /// A rectangle with round corners, to the left.
     public static func rounded(_ b: Box, _ r: Int) -> [Pt] {

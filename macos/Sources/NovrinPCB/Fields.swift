@@ -99,6 +99,12 @@ struct ValueEntry<Value: Equatable & Sendable>: View {
         return why
     }
 }
+extension ValueEntry where Value == String {
+    /// A name that must not be empty or there already. While it is not possible, the old one stays, and what is typed stays in the field.
+    init(_ title: String, name: String, inTable: Bool = false, tell: @escaping (String) -> Void = { _ in }, set: @escaping (String) -> String?) {
+        self.init(title: title, value: name, inTable: inTable, isNeeded: true, show: { $0 }, read: { let t = Texts.line($0); return t.trimmingCharacters(in: .whitespaces).isEmpty ? .empty : .value(t) }, set: { $0.flatMap(set) }, tell: tell)
+    }
+}
 extension ValueEntry where Value == Int {
     /// A length in millimetres; mil and inches can be typed too.
     init(_ title: String, mm value: Int?, in range: ClosedRange<Int> = -Lengths.farthest...Lengths.farthest, even: Bool = false, inTable: Bool = false, tell: @escaping (String) -> Void = { _ in }, set: @escaping (Int) -> String?) {

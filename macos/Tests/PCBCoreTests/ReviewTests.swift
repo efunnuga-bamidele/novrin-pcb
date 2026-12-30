@@ -122,4 +122,57 @@ import Testing
             #expect(t == nil, "seed \(seed), board \(round): \(t ?? "")")
         }
     }
+
+    // MARK: Second review
+
+    static func circuit(_ parts: [String], _ nets: [(String, [String])]) throws -> Circuit {
+        let s = "(export (version \"E\") (components " + parts.map { "(comp (ref \"\($0)\") (value \"v\"))" }.joined() + ") (nets " + nets.enumerated().map { i, n in "(net (code \"\(i)\") (name \"\(n.0)\")" + n.1.map { let q = $0.split(separator: "."); return "(node (ref \"\(q[0])\") (pin \"\(q[1])\"))" }.joined() + ")" }.joined() + "))"
+        return try Circuit.read(Data(s.utf8))
+    }
+    static func board(_ c: Circuit) throws -> Board { try Changes(Board(), c).apply(to: Board(), removeGone: false) }
+
+    /// New parts lie beside the board; the router must leave them alone.
+    @Test func partsBesideTheBoard() throws {
+        for (dx, dy) in [(5, -30), (5, 90), (-30, 5), (200, 5)] {
+            var b = Samples.blinker; b.tracks = []; b.vias = []; b.zones = []
+            b.parts[0].at = Pt(b.box!.x0 + dx * mm, b.box!.y0 + dy * mm)
+            let id = b.parts[0].id, r = try run(b)
+            let mine = r.joins.open.filter { o in [o.from, o.to].contains { if case .pad(let p, _) = r.copper.items[$0].ref { p == id } else { false } } }
+            #expect(!mine.isEmpty)
+            for o in mine { #expect(Router.connect(o, b, r.copper, r.fill, r.joins, faults: r.check.faults) == nil) }
+        }
+    }
+    @Test func twoPartsWithOneNameAreRefused() throws {
+        let c = try Self.circuit(["R1", "R2"], [("N", ["R1.1", "R2.1"])])
+        var b = try Self.board(c)
+        b.parts.append(Part(id: b.newID(), name: "R1", at: .zero))
+        #expect(throws: Trouble.self) { try Changes(b, c) }
+    }
+    @Test(arguments: ["CIRCLE\n10\n0\n20\n0\n40\n1e300", "LWPOLYLINE\n70\n1e300\n10\n0\n20\n0\n10\n5\n20\n0\n10\n5\n20\n5", "LWPOLYLINE\n70\n1\n10\n0\n20\n0\n42\n1e-310\n10\n5\n20\n0\n10\n5\n20\n5", "LWPOLYLINE\n70\n1\n10\n0\n20\n0\n42\n0.00000011\n10\n5\n20\n0\n10\n5\n20\n5", "POLYLINE\n70\n-1e300", "ARC\n10\n1e308\n20\n1e308\n40\n1e5\n50\n1e300\n51\n-1e300", "ARC\n10\n0\n20\n0\n40\n1e-300\n50\n0\n51\n0", "CIRCLE\n10\n1e308\n20\n0\n40\n1e-300"])
+    func strangeNumbersInDXF(_ e: String) { _ = try? DXF.read(Data("0\nSECTION\n2\nENTITIES\n0\n\(e)\n0\nENDSEC\n0\nEOF\n".utf8)) }
+    /// A name that goes on with another net, with parts that are gone.
+    @Test func keptNetsGetAFreeName() throws {
+        let b = try Self.board(Self.circuit(["C1", "R1", "R2", "R3", "X9"], [("", ["C1.1", "X9.1"]), ("", ["R1.1", "R2.1", "R3.1"])]))
+        let x = try Changes(b, Self.circuit(["C1", "R1", "R2", "R3"], [("", ["C1.1", "R1.1", "R2.1", "R3.1"])]))
+        let kept = x.apply(to: b, removeGone: false), gone = x.apply(to: b, removeGone: true)
+        #expect(kept.problem() == nil && kept.nets.count == 2 && gone.problem() == nil && gone.nets.count == 1)
+        #expect(x.lines.contains { $0.text.contains("is called") })
+    }
+    @Test func mainsStaysMains() throws {
+        var b = try Self.board(Self.circuit(["J1", "F1", "K1"], [("L", ["J1.1", "F1.1", "K1.1"])]))
+        var k = NetClass("Mains"); k.clearance = 6 * mm; b.classes.append(k); b.nets[0].group = "Mains"
+        let x = try Changes(b, Self.circuit(["J1", "F1", "K1"], [("L", ["J1.1", "F1.1"]), ("L_SW", ["K1.1", "F1.2"])])), a = x.apply(to: b, removeGone: false)
+        #expect(a.nets.allSatisfy { $0.group == "Mains" } && x.lines.contains { $0.text.contains("L_SW") && $0.text.contains("class Mains") })
+        // Into a net that is there already: said, not changed
+        b.addNet("LOW", [.init(b.parts[0].id, "9")])
+        let y = try Changes(b, Self.circuit(["J1", "F1", "K1"], [("L", ["J1.1", "F1.1"]), ("LOW", ["J1.9", "K1.1"])]))
+        #expect(y.lines.contains { $0.text.contains("K1 pin 1") && $0.text.contains("Its class was Mains and is Standard now") })
+    }
+    @Test func largeDiagramsAreFast() throws {
+        let n = 20_000, c = try Self.circuit((0..<n).map { "R\($0)" }, (0..<n).map { ("N\($0)", ["R\($0).1", "R\(($0 + 1) % n).2"]) })
+        let t = Date(), b = try Self.board(c), same = try Changes(b, c).isEmpty
+        let less = try Changes(b, Self.circuit(["R0"], [("N0", ["R0.1"])])).apply(to: b, removeGone: true)
+        print("heap diagram", Date().timeIntervalSince(t))
+        #expect(same && less.parts.count == 1 && Date().timeIntervalSince(t) < 30)
+    }
 }

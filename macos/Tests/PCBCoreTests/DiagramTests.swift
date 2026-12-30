@@ -66,7 +66,7 @@ import Testing
         #expect(text(String(repeating: "(", count: 100_000)).contains("brackets"))
     }
     @Test func changesAreListedAndPlacedPartsStay() throws {
-        var b = Changes(Board(), try Circuit.read(Self.drawing())).apply(to: Board(), removeGone: false)
+        var b = try Changes(Board(), Circuit.read(Self.drawing())).apply(to: Board(), removeGone: false)
         #expect(b.parts.count == 4 && b.nets.map(\.name) == ["+5V", "OUT"])
         #expect(try Changes(b, Circuit.read(Self.drawing())).isEmpty)
         #expect(Set(b.parts.map(\.at)).count == 4)
@@ -79,7 +79,7 @@ import Testing
         // R1 pad 2 to R2 pad 2
         b.tracks = [Track(id: b.newID(), net: out, layer: .top, Pt(10_950_000, 10 * mm), Pt(20_950_000, 10 * mm), width: 250_000)]
         // Another value, a net with another name, and R2 is called R7
-        let next = try Circuit.read(Self.drawing(value: "22k", second: "R7", label: "SIGNAL")), x = Changes(b, next)
+        let next = try Circuit.read(Self.drawing(value: "22k", second: "R7", label: "SIGNAL")), x = try Changes(b, next)
         let lines = x.lines.map(\.text)
         #expect(lines.contains("New part R7, 1k") && lines.contains("R1: value “22k”, was “10k”") && lines.contains("R2 is not in the diagram any more") && lines.contains("Net OUT is called SIGNAL now"), "\(lines)")
         let n = x.apply(to: b, removeGone: false)
@@ -90,7 +90,7 @@ import Testing
         var swapped = next
         let a = swapped.lines.firstIndex { $0.name == "+5V" }!, s = swapped.lines.firstIndex { $0.name == "SIGNAL" }!
         (swapped.lines[a].name, swapped.lines[s].name) = ("SIGNAL", "+5V")
-        let g = x.apply(to: b, removeGone: true), m = Changes(g, swapped).apply(to: g, removeGone: false)
+        let g = x.apply(to: b, removeGone: true), m = try Changes(g, swapped).apply(to: g, removeGone: false)
         #expect(m.net(m.tracks[0].net)?.name == "+5V" && m.net(m.tracks[0].net)!.pins.contains { $0.part == b.parts[i].id && $0.pin == "2" })
     }
     /// The real app writes its files with every symbol; the table here knows them all.

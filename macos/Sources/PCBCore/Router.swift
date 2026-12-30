@@ -9,6 +9,8 @@ public struct Router: Sendable {
     /// One missing connection, tried from both ends. The result has the new tracks and passes the check at least as well as before, or there is none.
     public static func connect(_ open: Joins.Open, _ b: Board, _ c: Copper, _ f: Fill, _ j: Joins, faults: Int, memory: Fill.Memory? = nil, isStopped: @escaping @Sendable () -> Bool = { false }) -> Board? {
         let r = Router(b: b, c: c, rim: Check.Rim(b), net: open.net, group: b.group(of: open.net), isStopped: isStopped)
+        // Parts beside the board: there is no way to them
+        guard r.rim.isOn(c.items[open.from].at), r.rim.isOn(c.items[open.to].at) else { return nil }
         for step in [100_000, 50_000] {
             // Short tries from both ends first: an end that is walled in shows quickly
             var isWalled = false
@@ -33,6 +35,7 @@ public struct Router: Sendable {
     func way(from start: Int, to goal: Set<Int>, _ areas: [(Layer, Area)], step: Int, most: Int, _ isWalled: inout Bool) -> Way? {
         guard let all = b.box, b.outline.count > 2 else { return nil }
         let s = c.items[start].at, half = group.width / 2, layers = b.copper
+        guard all.holds(s) else { return nil }
         let x0 = -(s.x - all.x0) / step, y0 = -(s.y - all.y0) / step, nx = (all.x1 - s.x) / step - x0 + 1, ny = (all.y1 - s.y) / step - y0 + 1
         guard nx > 1, ny > 1, nx * ny * layers.count <= 6_000_000, nx * ny > 0 else { return nil }
         let plane = nx * ny

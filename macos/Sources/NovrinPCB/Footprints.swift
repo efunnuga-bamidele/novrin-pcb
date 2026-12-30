@@ -121,7 +121,7 @@ private struct PadTable: View {
     private func edit(_ i: Int, _ p: Pad) -> some View {
         let bare = p.kind == .bare, far = 200 * mm, c = Self.columns
         return HStack(spacing: 4) {
-            TextEntry(title: "Number of pad \(i + 1)", text: p.number, inTable: true) { t in _ = set(i, "n") { $0.number = t } }.frame(width: c[0].1).disabled(bare)
+            ValueEntry("Number of pad \(i + 1)", name: p.number, inTable: true, tell: { model.say($0) }) { t in set(i, "n") { $0.number = t } }.frame(width: c[0].1).disabled(bare)
             Pick("Kind of pad \(i + 1)", p.kind, Pad.Kind.allCases.map { (Self.word($0), $0) }, inTable: true) { k in _ = set(i, "k") { q in
                 q.kind = k
                 if k == .smd { q.hole = 0 } else if q.hole == 0 { q.hole = 800_000 }

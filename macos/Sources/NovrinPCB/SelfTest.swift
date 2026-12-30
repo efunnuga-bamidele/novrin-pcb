@@ -141,6 +141,17 @@ import PCBCore
         guard m.board.parts.count == 3 else { return }
         w.makeKey()
 
+        // GND is there already on the way to GND2: what is typed must not get mixed up
+        m.tab = .nets; m.lit = m.board.nets.first { $0.name == "LED" }?.id
+        await rest(0.2)
+        await focus("Name")
+        for ch in ["G", "N", "D"] { await write(ch) }
+        say("a name that is taken is not used", m.board.nets.contains { $0.name == "LED" } && m.board.nets.count { $0.name == "GND" } == 1)
+        await write("2"); await enter()
+        say("the longer name is", m.board.nets.contains { $0.name == "GND2" })
+        await focus("Name"); await write("LED"); await enter()
+        m.lit = nil
+
         // Footprints and places
         for (n, f) in [("J1", "screw-5080-2"), ("R1", "axial-0207"), ("D1", "led-5")] { let id = part(n).id; m.perform("Choose a footprint") { $0.setFootprint(id, Library.byID[f]) } }
         await expect("pins without a pad are named, not guessed") { m.isChecked && m.findings.contains { $0.isFault && $0.text.contains("D1") } }
