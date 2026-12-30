@@ -110,7 +110,7 @@ One ZIP, all in millimetres, all with the same zero:
 - **Part list and placing list** as CSV. The turn is counter-clockwise seen from the top for both sides, as in the Gerber specification; a second column has it seen from the side of the part, because assemblers differ.
 - `read-me.txt`: layers, order, sizes, what was found by the check and accepted.
 
-**The files are read again before they are given to the user**, by code of its own that knows nothing of the board: a reader for the commands we write, which refuses everything else. It cuts the copper of every layer into lines 10 µm apart, joins what touches, joins the layers through the plated holes, and compares the result with the netlist: every connection is there, and no two nets touch. Holes and pads are compared by place and size. When something differs, the ZIP is not written. The viewer shows only what was read back from the ZIP.
+**The files are read again before they are given to the user**, by code of its own that knows nothing of the board: a reader for the commands we write, which refuses everything else. It cuts the copper of every layer into lines 10 µm apart, joins what touches, joins the layers through the plated holes, and compares the result with the netlist: every connection is there, and no two nets touch. Holes, pads, paste openings and outline are compared by place and size, print and tracks line by line, and both lists row by row. A short the user has accepted covers only the nets it names. When something differs, the ZIP is not written. The viewer shows only what was read back from the ZIP.
 
 For a one-layer board, the copper file is called `Copper,L2,Bot`, because the specification keeps L1 for the top. The read-me says that there is no top copper. This is not certain for every factory.
 
@@ -119,7 +119,7 @@ PDF (1:1, one page for each layer and side) and DXF (outline, holes, bodies, cop
 ## File
 
 `.npcb`, UTF-8 JSON, one line for each thing, lengths in whole nanometres. Reading is strict: a newer version, an unknown word, a wrong or missing value: the file is not opened and not touched.
-Limits: 64 MB, 20,000 parts, 200,000 tracks, 2,000 areas, 20,000 points each, and a limit on the work for areas and the check. When a limit is reached the app says what was not done.
+Limits: 64 MB, 20,000 parts, 200,000 tracks, 2,000 areas, 20,000 points each, 200,000 placed pads, a million lines of print, and a limit on the work for areas and the check. When a limit is reached the app says what was not done; without a whole check there are no factory files.
 
 ## Keeping work safe
 

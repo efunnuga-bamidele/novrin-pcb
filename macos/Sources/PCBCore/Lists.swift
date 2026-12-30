@@ -3,7 +3,7 @@ import Foundation
 /// Part list and placing list.
 enum Lists {
     static func field(_ s: String) -> String {
-        var s = Texts.line(s)
+        var s = Texts.visible(s)
         // A table program must not take a name for a formula
         if let c = s.first, "=@+-\t".contains(c), Double(s.replacingOccurrences(of: ",", with: ".")) == nil { s = "'" + s }
         return s.contains(where: { ",;\"".contains($0) }) ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s

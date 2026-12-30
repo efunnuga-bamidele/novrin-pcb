@@ -66,6 +66,8 @@ public enum Texts {
     }
     /// One line without signs that nobody sees.
     public static func line(_ s: String) -> String { String(String.UnicodeScalarView(s.unicodeScalars.filter { !isHidden($0) }.prefix(longest / 4))) }
+    /// The same, however long it is.
+    static func visible(_ s: String) -> String { String(String.UnicodeScalarView(s.unicodeScalars.filter { !isHidden($0) })) }
     public static func hasHidden(_ s: String) -> Bool { s.unicodeScalars.contains(where: isHidden) }
     /// Two names are the same when these are the same. The long minus of a diagram is the short one.
     public static func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping.replacingOccurrences(of: "−", with: "-") }

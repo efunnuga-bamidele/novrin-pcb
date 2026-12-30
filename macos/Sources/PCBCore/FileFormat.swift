@@ -2,6 +2,8 @@ import Foundation
 
 extension Board {
     static let mostParts = 20_000, mostTracks = 200_000, mostAreas = 2000, mostPoints = 20_000, mostNets = 100_000, mostPins = 400_000, mostFootprints = 2000, mostPads = 2000
+    /// Together, for all parts that are placed; a small file could ask for many millions.
+    static let mostPlaced = 200_000, mostInk = 1_000_000, mostCorners = 400_000
 
     /// Why this board could not be read again; nil when all is in order. Asked before a change is accepted and after a file was read.
     public func problem() -> String? {
@@ -41,12 +43,18 @@ extension Board {
         var names: Set<String> = [], known: Set<Int> = [0], all = 0
         for n in nets { guard fresh(n.id), word(n.name), !Texts.name(n.name).isEmpty, names.insert(Texts.name(n.name)).inserted, groups.contains(n.group), n.pins.allSatisfy({ word($0.pin) }) else { return "the net \(n.name)" }; known.insert(n.id); all += n.pins.count }
         guard all <= Board.mostPins else { return "the number of pins" }
-        for t in tracks { guard fresh(t.id), known.contains(t.net), place(t.a), place(t.b), size(t.width, small) else { return "a track" } }
+        for t in tracks { guard fresh(t.id), known.contains(t.net), place(t.a), place(t.b), t.a != t.b, size(t.width, small) else { return "a track" } }
         for v in vias { guard fresh(v.id), known.contains(v.net), place(v.at), size(v.size, small), size(v.hole, small) else { return "a via" } }
         for z in zones { guard fresh(z.id), known.contains(z.net), poly(z.points), z.points.count > 2, (0...20 * mm).contains(z.clearance), size(z.least, 50_000...20 * mm), size(z.spoke, 50_000...20 * mm), (0...20 * mm).contains(z.spokeGap) else { return "an area" } }
         for k in keepouts { guard fresh(k.id), poly(k.points), k.points.count > 2 else { return "a keep-out area" } }
         for c in cutouts { guard fresh(c.id), poly(c.points), c.points.count > 2 else { return "a cut-out" } }
         for h in holes { guard fresh(h.id), place(h.a), place(h.b), size(h.size, small) else { return "a hole" } }
+        let sizes = Dictionary(footprints.map { ($0.id, ($0.pads.count, $0.lines.count)) }) { a, _ in a }
+        var pads = 0, ink = lines.count + 6 * notes.reduce(0) { $0 + $1.text.utf8.count }
+        for p in parts { ink += 6 * ((p.showsName ? p.name.utf8.count : 0) + (p.showsValue ? p.value.utf8.count : 0)); if let s = p.footprint.flatMap({ sizes[$0] }) { pads += s.0; ink += s.1 } }
+        guard pads <= Board.mostPlaced else { return "the number of pads" }
+        guard ink <= Board.mostInk else { return "the number of lines on the print" }
+        guard zones.reduce(0, { $0 + $1.points.count }) + keepouts.reduce(0, { $0 + $1.points.count }) + cutouts.reduce(0, { $0 + $1.points.count }) <= Board.mostCorners else { return "the number of corners" }
         for n in notes { guard fresh(n.id), word(n.text), place(n.at), (0..<3600).contains(n.angle), (200_000...50 * mm).contains(n.height), size(n.width, small) else { return "a text" } }
         for l in lines { guard fresh(l.id), place(l.a), place(l.b), size(l.width, small) else { return "a line" } }
         return nil

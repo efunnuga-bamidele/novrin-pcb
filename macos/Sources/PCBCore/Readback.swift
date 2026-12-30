@@ -58,11 +58,12 @@ public struct Readback: Sendable {
         var wrong: [String] = []
         func say(_ s: String) { if wrong.count < 20 { wrong.append(s) } }
         // Pads from the board, worked out here
-        var spots: [Spot] = []
+        var spots: [Spot] = [], pins: [Int: [(pin: String, net: String)]] = [:]
+        for n in b.nets { for q in n.pins { pins[q.part, default: []].append((q.pin, n.name)) } }
         for part in b.parts where !part.isOff {
             guard let f = b.footprints.first(where: { $0.id == part.footprint }) else { continue }
             var nets: [String: String] = [:]
-            for n in b.nets { for q in n.pins where q.part == part.id { nets[Texts.key(part.pins[q.pin] ?? q.pin)] = n.name } }
+            for q in pins[part.id] ?? [] { nets[Texts.key(part.pins[q.pin] ?? q.pin)] = q.net }
             let a = Double(part.angle) / 10 * Double.pi / 180, c = cos(a), s = sin(a)
             for d in f.pads {
                 let x = part.isBack ? -Double(d.at.x) : Double(d.at.x), y = Double(d.at.y)
@@ -149,13 +150,36 @@ public struct Readback: Sendable {
                 if !m.image.isNegative { say("The mask of the \(name) is not marked as openings.") }
                 pads(m.image, here, b.opensVias ? b.vias.map { ($0.at, Double($0.size) / 2 + Double(b.rules.mask)) } : [], Double(b.rules.mask), "Mask \(name)", named: false)
             }
-            let flat = here.filter { $0.pad.kind == .smd && $0.pad.paste == .full }, split = here.count { $0.pad.kind == .smd && $0.pad.paste == .windows }
-            if !flat.isEmpty || split > 0 {
-                guard let s = p.sheet(.paste(isBack: isBack)) else { say("The paste of the \(name) is missing."); continue }
-                let n = s.image.ops.count
-                if n != flat.count + 4 * split { say("Paste \(name): \(n) openings instead of \(flat.count + 4 * split).") }
+            // Paste: the whole pad, or four windows in it
+            let paste = here.filter { $0.pad.kind == .smd }.flatMap { s -> [Spot] in
+                switch s.pad.paste {
+                case .none: return []
+                case .full: return [s]
+                case .windows:
+                    return [(-1.0, -1.0), (-1, 1), (1, -1), (1, 1)].map { u, v in
+                        var d = s.pad
+                        let x = u * Double(d.width / 4) * (s.isBack ? -1 : 1), y = v * Double(d.height / 4)
+                        d.width = d.width * 2 / 5 / 2 * 2; d.height = d.height * 2 / 5 / 2 * 2; d.corner = 0
+                        return Spot(part: s.part, number: s.number, net: s.net, x: s.x + x * s.cos - y * s.sin, y: s.y + x * s.sin + y * s.cos, cos: s.cos, sin: s.sin, pad: d, isBack: s.isBack)
+                    }
+                }
             }
+            if let s = p.sheet(.paste(isBack: isBack)) { pads(s.image, paste, [], 0, "Paste \(name)", named: false) } else if !paste.isEmpty { say("The paste of the \(name) is missing.") }
         }
+        // The print, line by line
+        let ink = Print(b, Copper(b))
+        for isBack in [false, true] {
+            var want: [[Int]: Int] = [:]
+            func key(_ a: Pt, _ e: Pt, _ w: Int) -> [Int] { (a.x, a.y) <= (e.x, e.y) ? [a.x, a.y, e.x, e.y, w] : [e.x, e.y, a.x, a.y, w] }
+            for l in isBack ? ink.bottom : ink.top { want[key(l.stroke.a, l.stroke.b, l.stroke.width), default: 0] += 1 }
+            for o in p.sheet(.print(isBack: isBack))?.image.ops ?? [] {
+                var w = o.width
+                if o.kind == .flash, case .disc(_, let r)? = o.shapes.first { w = Int((2 * r).rounded()) }
+                want[key(o.a, o.b, w), default: 0] -= 1
+            }
+            if want.contains(where: { $0.value != 0 }) { say("The print of the \(isBack ? "Bottom" : "Top") is not as on the board.") }
+        }
+        for t in Self.lists(b, p) { say(t) }
         // The outline, line by line
         var edges: Set<[Int]> = []
         func edge(_ a: Pt, _ e: Pt) -> [Int] { (a.x, a.y) < (e.x, e.y) ? [a.x, a.y, e.x, e.y] : [e.x, e.y, a.x, a.y] }
@@ -190,12 +214,51 @@ public struct Readback: Sendable {
         }
         open = Set(ofNet.filter { $0.key.first != "\u{1}" && $0.value.count > 1 }.keys)
         for (_, n) in ofPiece where n.count > 1 { let s = n.sorted(); for i in s.indices { for k in s.indices where k > i { short.insert([s[i], s[k]]) } } }
+        let legs = real.filter { $0.pad.kind == .through }, legGrid = Grid(legs.map { Box(Pt(Int($0.x), Int($0.y)), Pt(Int($0.x), Int($0.y))) })
+        func isLeg(_ q: Pt) -> Bool { var hit = false; legGrid.each(Box(q, q).grown(2)) { if near(q, legs[$0]) { hit = true } }; return hit }
         // Bare holes must not meet copper; the holes of pads on a board with one layer are meant to
-        for h in p.drills.filter({ !$0.isPlated }).flatMap(\.image.holes) where !(b.layers == 1 && real.contains { $0.pad.kind == .through && near(h.a, $0) }) {
+        for h in p.drills.filter({ !$0.isPlated }).flatMap(\.image.holes) where !(b.layers == 1 && isLeg(h.a)) {
             let r = Double(h.size) / 2
             for q in [h.a, h.b] { for k in 0..<24 { let a = Double(k) * Double.pi / 12, e = Pt(q.x + Int(r * cos(a)), q.y + Int(r * sin(a))); if copper.contains(where: { piece($0, e) != nil }) { say("A bare hole at \(Lengths.text(h.a.x)), \(Lengths.text(h.a.y)) cuts copper."); break } } }
         }
         self.wrong = wrong
+    }
+    /// Reads a table as a table program would.
+    static func table(_ s: String) -> [[String]] {
+        var rows: [[String]] = [], row: [String] = [], cell = "", isQuoted = false, wasQuote = false
+        for u in s.unicodeScalars {
+            if isQuoted { if u == "\"" { isQuoted = false; wasQuote = true } else { cell.unicodeScalars.append(u) }; continue }
+            switch u {
+            case "\"": if wasQuote { cell += "\"" }; isQuoted = true
+            case ",": row.append(cell); cell = ""
+            case "\r": break
+            case "\n": rows.append(row + [cell]); row = []; cell = ""
+            default: cell.unicodeScalars.append(u)
+            }
+            wasQuote = false
+        }
+        return rows
+    }
+    /// The two lists, compared with the board.
+    static func lists(_ b: Board, _ p: Package) -> [String] {
+        // The mark that keeps a table program from taking a name for a formula
+        func plain(_ s: String) -> String { let c = Array(s.prefix(2)); return c.count == 2 && c[0] == "'" && "=@+-".contains(c[1]) ? String(s.dropFirst()) : s }
+        func same(_ x: [[String]], _ y: [[String]]) -> Bool { let f = { (r: [[String]]) in r.map { $0.map { Texts.visible($0) }.joined(separator: "\u{1}") }.sorted() }; return f(x) == f(y) }
+        func number(_ s: String, _ k: Double) -> String { Double(s).map { String(Int(($0 * k).rounded())) } ?? "?" }
+        let titles = Dictionary(b.footprints.map { ($0.id, $0.title) }) { a, _ in a }, used = b.parts.filter { !$0.isOff && $0.footprint.map { titles[$0] != nil } == true }
+        var out: [String] = []
+        if let t = p.texts.first(where: { $0.name.hasSuffix("-placing-list.csv") }) {
+            let have = table(t.text).dropFirst().map { r in r.count == 9 ? [plain(r[0]), plain(r[1]), plain(r[2]), number(r[3], 1e6), number(r[4], 1e6), r[5], number(r[6], 10), number(r[7], 10)] : r }
+            let want = used.map { q in [q.name, q.value, titles[q.footprint!]!, String(q.at.x), String(q.at.y), q.isBack ? "Bottom" : "Top", String(q.angle), String(q.isBack ? (3600 - q.angle) % 3600 : q.angle)] }
+            if !same(have.map { $0.map { $0 } }, want.map { $0.enumerated().map { $0.offset < 3 ? plain($0.element) : $0.element } }) { out.append("The placing list is not as on the board.") }
+        } else { out.append("The placing list is missing.") }
+        if let t = p.texts.first(where: { $0.name.hasSuffix("-part-list.csv") }) {
+            func words(_ s: String) -> String { s.split(separator: " ").sorted().joined(separator: " ") }
+            let have = table(t.text).dropFirst().map { r in r.count == 5 ? [words(plain(r[0])), r[1], plain(r[2]), plain(r[3]), plain(r[4])] : r }
+            let want = Dictionary(grouping: used) { [$0.value, titles[$0.footprint!]!, $0.order] }.map { k, v in [words(plain(v.map(\.name).sorted(by: Texts.before).map(Texts.visible).joined(separator: " "))), String(v.count)] + k.map(plain) }
+            if !same(have, want) { out.append("The part list is not as on the board.") }
+        } else { out.append("The part list is missing.") }
+        return out
     }
     /// Names of pads without a net, for people.
     public static func word(_ n: String) -> String { n.first == "\u{1}" ? String(n.dropFirst()) + " (no net)" : n }
