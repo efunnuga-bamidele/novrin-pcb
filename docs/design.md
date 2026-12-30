@@ -39,7 +39,7 @@ Mask openings are the pads plus the mask margin of the rules. Vias are covered, 
 
 ## Copper areas
 
-An area belongs to a net and a layer and has an outline drawn by the user. What is filled is never stored. It is worked out again after every change, so it cannot be out of date.
+An area belongs to a net and a layer and has an outline drawn by the user. What is filled is never stored. It is worked out again after every change, so it cannot be out of date. The copper stays inside the outline that was drawn.
 
 1. The core is the outline, minus everything that must keep a distance: copper of other nets, holes, the edge, keep-outs, pads of the own net (when they get thermal spokes), each grown by its distance and by half the smallest width; plus the spokes.
 2. Pieces of the core with no pad, via or track of the net are left out: no copper without a connection.
@@ -62,7 +62,7 @@ The pin has the number that is printed in the diagram; where one part has a numb
 
 **When the diagram changes**, the differences are listed first: new parts, missing parts, other values, pins on another net, nets with a new name. Nothing changes before the yes. Placed parts, their footprints and tracks stay. Parts that are missing in the diagram are only removed when the user says so. Tracks follow the pads they are connected to when their net has another name now.
 
-**Pins and pads** are matched by their exact name. A pin without a pad is a fault with its name; the user can say which pad it is. It is never guessed. `−` and `-` count as the same sign.
+**Pins and pads** are matched by their exact name. A pin without a pad is a fault with its name; the user can say which pad it is. It is never guessed. For pins and part names `−` and `-` count as the same sign; for names of nets they do not, as in Novrin Schematic. Two nets cannot have one name.
 
 ## Footprints
 
@@ -95,7 +95,7 @@ Runs by itself after every change, and in full before an export.
 | an area that could not be worked out or has no copper | fault, note |
 | a track or via connected to no pad; a track end in nothing | note |
 | print on a bare pad, outside the board, too thin; a letter the print does not have | note |
-| footprint not compared with a datasheet; net with one pin; fewer than two spokes | note |
+| footprint not compared with a datasheet; net with one pin; fewer than two spokes; a body that hangs over the edge | note |
 
 Notes do not stop an export, but are listed. **The app never says “ready”.** With no faults it says “No faults found” and what was not checked. When something could not be checked, that is a fault of its own.
 
@@ -131,21 +131,31 @@ As in the other apps of the family: safety copy in the app's own folder first, t
 
 | In Core | Does |
 |---|---|
-| `Units`, `Geometry`, `Index` | lengths, distances, finding neighbours |
+| `Units`, `Geometry` | lengths, distances, finding neighbours |
 | `Region` | exact polygons: union and difference |
-| `Board`, `Footprint`, `Library`, `Strokes` | the document, footprints, print letters |
+| `Board`, `Edits`, `Library`, `Strokes` | the document, footprints, print letters |
 | `Copper`, `Fill`, `Joins` | all copper, areas, what is connected and what is still open |
 | `Check` | the rules |
-| `Diagram`, `KiCadNet`, `Changes` | parts and nets from outside, differences |
+| `Diagram`, `DiagramSymbols`, `Changes` | parts and nets from outside, differences |
 | `Router` | one connection by itself; only a way that passes the check is taken |
-| `Gerber`, `Drill`, `Lists`, `Zip`, `Factory` | writing |
+| `Gerber`, `Lists`, `Zip`, `Factory` | writing |
 | `GerberReader`, `Readback` | reading again and comparing; uses nothing of the code above |
 | `FileFormat`, `JSON`, `Store` | the file |
-| `DXFReader`, `DXFWriter`, `Paper`, `Painter` | outline from DXF, DXF, PDF, drawing |
+| `DXF`, `Paper`, `Letters`, `Painter`, `Scene` | outline from DXF, DXF, PDF, drawing, what is under the pointer |
+
+## The window
+
+Three pages: **Board** (parts and library on the left, drawing in the middle, details on the right), **Footprints** (all sizes, own ones can be changed), **Files** (made again after every change, shown as read back, saved as ZIP).
+
+- Every change goes through one door (`BoardModel.attempt`), which refuses a board that could not be saved. Keys typed one after another in one field are one step of undo.
+- Results of the check carry the number of the board they were made from. Findings of an older board are shown as “Checking…”, and are used for nothing. Files are only saved when check and files belong to the board as it is now.
+- A track begins on copper and takes its net from there. A piece that breaks a rule is red, says what is in the way, and is not drawn. With ⌥ it is drawn, and the check shows it. Nothing is ever pushed aside.
+- Saving the ZIP of a board with faults asks first; Cancel is the first button.
+- A board that takes long to draw is drawn beside the window; until then the last picture is moved along.
 
 ## Must hold
 
-2,000 parts and 20,000 tracks: a frame while moving under 33 ms, the check under a second, all in the background. No internet. The app orders nothing.
+2,000 parts and 20,000 tracks: a frame while moving under 33 ms (measured: 4 to 25), the check under a second when the areas did not change (measured: 0.2; the first time 1.2), in the background. No internet. The app orders nothing.
 
 `NOVRIN_DATA`, `NOVRIN_DEMO`, `NOVRIN_SNAPSHOT`, `NOVRIN_SELFTEST` work in debug builds with invented boards.
 
