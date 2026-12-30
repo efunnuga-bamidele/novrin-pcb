@@ -72,6 +72,7 @@ import PCBCore
         case "close": if let u { m.goTo = Box(u.at, u.at).grown(5 * mm); m.pick([]) }
         case "bottom": m.layer = .bottom
         case "checks": m.tab = .checks; if let x = m.findings.first(where: { $0.at != nil }) { m.show(x); m.tab = .checks }
+        case "library": m.tab = .board; m.perform("x") { $0.classes.append(NetClass("Mains")) }
         case "settings": m.tab = .board
         case "nets": m.tab = .nets; m.lit = b.nets.first { $0.name == "GND" }?.id
         case "footprint": m.page = .footprints; m.footprint = u?.footprint

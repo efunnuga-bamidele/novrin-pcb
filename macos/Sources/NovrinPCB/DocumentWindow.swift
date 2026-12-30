@@ -22,7 +22,7 @@ import UniformTypeIdentifiers
         self.model = model
         self.keeper = keeper
         let actions = DocumentActions()
-        window = AppWindow.make(title: "Novrin PCB", minimum: NSSize(width: 1100, height: 680), content: RootView(model: model, keeper: keeper, holder: holder, fileHolder: fileHolder, actions: actions))
+        window = AppWindow.make(title: "Novrin PCB", minimum: NSSize(width: 1160, height: 700), content: RootView(model: model, keeper: keeper, holder: holder, fileHolder: fileHolder, actions: actions))
         super.init()
         window.delegate = self
         window.tabbingMode = .disallowed

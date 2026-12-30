@@ -292,7 +292,7 @@ private struct BoardPage: View {
                 }
                 Spacer(minLength: 0)
             }
-            HStack(spacing: 5) { layers; Spacer(minLength: 4); choices }.frame(height: 26)
+            HStack(spacing: 5) { ViewThatFits(in: .horizontal) { layers(short: false); layers(short: true) }; Spacer(minLength: 4); choices }.frame(height: 26)
             ZStack {
                 CanvasView(model: model, holder: holder)
                 if model.board == Board() { BeginView(model: model, actions: actions, holder: holder) }
@@ -301,19 +301,21 @@ private struct BoardPage: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Tone.edge))
         }
     }
-    private var layers: some View {
+    private func layers(short: Bool) -> some View {
         HStack(spacing: 5) {
             ForEach(model.board.copper, id: \.self) { l in
                 let on = model.layer == l, away = model.hidden.contains(l)
                 HStack(spacing: 0) {
-                    Button { model.layer = l } label: { HStack(spacing: 5) { Circle().fill(Color(cgColor: Look.dark.copper(l))).frame(width: 9, height: 9); Text(l.title).font(.system(size: 11.5, weight: on ? .semibold : .regular)).fixedSize() }.padding(.leading, 8).frame(height: 24).contentShape(Rectangle()) }
+                    Button { model.layer = l } label: { HStack(spacing: 5) { Circle().fill(Color(cgColor: Look.dark.copper(l))).frame(width: 9, height: 9); Text(short ? ["Top", "In 1", "In 2", "Bot"][l.rawValue] : l.title).font(.system(size: 11.5, weight: on ? .semibold : .regular)).fixedSize() }.padding(.leading, 8).frame(height: 24).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityLabel("Layer \(l.title)").accessibilityAddTraits(on ? .isSelected : []).help("Draw on this layer (\((model.board.copper.firstIndex(of: l) ?? 0) + 1))")
                     Button { if away { model.hidden.remove(l) } else if !on { model.hidden.insert(l) } } label: { Image(systemName: away ? "eye.slash" : "eye").font(.system(size: 10)).opacity(on ? 0.25 : 0.8).frame(width: 22, height: 24).contentShape(Rectangle()) }
                         .buttonStyle(.plain).disabled(on).accessibilityLabel("\(away ? "Show" : "Hide") \(l.title)")
                 }
                 .background(.white.opacity(on ? 0.3 : 0.08), in: .rect(cornerRadius: 7))
             }
-            show("Print", \.showsPrint); show("Areas", \.showsAreas); show("Open", \.showsOpen)
+            if short {
+                Menu { Toggle("Print", isOn: $model.showsPrint); Toggle("Copper Areas", isOn: $model.showsAreas); Toggle("Missing Connections", isOn: $model.showsOpen) } label: { Text("Show").font(.system(size: 11.5)).fixedSize().padding(.horizontal, 8).frame(height: 24).background(.white.opacity(0.08), in: .rect(cornerRadius: 7)).contentShape(Rectangle()) }.menuStyle(.button).buttonStyle(.plain).fixedSize()
+            } else { show("Print", \.showsPrint); show("Areas", \.showsAreas); show("Open", \.showsOpen) }
         }
     }
     private func show(_ name: String, _ path: ReferenceWritableKeyPath<BoardModel, Bool>) -> some View {

@@ -9,7 +9,7 @@ struct FootprintsPage: View {
     private var now: Footprint? { model.footprint.flatMap { model.board.footprint($0) ?? Library.byID[$0] } ?? model.board.footprints.first ?? Library.all.first }
     var body: some View {
         HStack(spacing: 12) {
-            list.frame(width: 230)
+            list.frame(width: 200)
             if let f = now {
                 VStack(spacing: 10) {
                     FootprintPicture(footprint: f, look: model.isLight ? .light : .dark, edge: 30).background(Color(cgColor: (model.isLight ? Look.light : .dark).plate)).clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Tone.edge))
@@ -42,7 +42,7 @@ struct FootprintsPage: View {
                         }
                     }
                 }
-                .frame(width: 230)
+                .frame(width: 200)
             }
             .scrollIndicators(.never)
         }
@@ -93,11 +93,11 @@ private struct DetailView: View {
 
 private struct PadTable: View {
     let model: BoardModel, footprint: Footprint
-    private static let columns: [(String, Double)] = [("Number", 62), ("Kind", 96), ("X", 66), ("Y", 66), ("Width", 66), ("Height", 66), ("Corner", 62), ("Hole", 62), ("Paste", 90)]
+    private static let columns: [(String, Double)] = [("Number", 50), ("Kind", 86), ("X", 58), ("Y", 58), ("Width", 56), ("Height", 56), ("Corner", 50), ("Hole", 50), ("Paste", 80)]
     var body: some View {
         let own = footprint.isOwn
         VStack(spacing: 0) {
-            HStack(spacing: 4) { ForEach(Self.columns, id: \.0) { Text($0.0).font(.system(size: 11.5, weight: .semibold)).frame(width: $0.1, alignment: .leading) }; Spacer(minLength: 0); if own { Button("Add a Pad", action: add).controlSize(.small) } }
+            HStack(spacing: 4) { ForEach(Self.columns, id: \.0) { Text($0.0).font(.system(size: 11.5, weight: .semibold)).frame(width: $0.1, alignment: .leading) }; Spacer(minLength: 0); if own { Button(action: add) { Image(systemName: "plus") }.controlSize(.small).accessibilityLabel("Add a Pad").help("Add a pad") } }
                 .padding(.horizontal, 10).frame(height: 32).foregroundStyle(Tone.inkSecondary)
             Rectangle().fill(Tone.rule).frame(height: 1)
             ScrollView([.vertical]) {

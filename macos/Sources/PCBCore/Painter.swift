@@ -31,7 +31,7 @@ public struct Stage: Sendable, Equatable {
 
 /// Collects copper of one colour and draws it in few steps.
 struct Pen {
-    private var discs = CGMutablePath(), lines: [Int: [CGMutablePath]] = [:], fills: [Int: CGMutablePath] = [:], polys: [Int: CGMutablePath] = [:], counts: [Int: Int] = [:]
+    private var discs = CGMutablePath(), lines: [Int: [CGMutablePath]] = [:], fills: [Int: CGMutablePath] = [:], polys: [Int: CGMutablePath] = [:], rims: [Int: [CGMutablePath]] = [:], points = 0, counts: [Int: Int] = [:]
     let s: Stage
     init(_ s: Stage) { self.s = s }
     mutating func add(_ b: Blob) {
@@ -54,14 +54,29 @@ struct Pen {
         let p = lines[r]!.last!
         p.move(to: s.at(a)); p.addLine(to: s.at(b))
     }
-    mutating func fill(_ loops: [[Pt]], _ r: Int) {
+    /// `coarse`: on the screen, places nearer together than this many points are left out.
+    mutating func fill(_ loops: [[Pt]], _ r: Int, coarse: Double = 0) {
         let p = fills[r] ?? CGMutablePath()
-        for l in loops where l.count > 2 { p.addLines(between: l.map(s.at)); p.closeSubpath() }
+        for l in loops where l.count > 2 {
+            var v = l.map(s.at)
+            if coarse > 0 {
+                var last = v[0], n = 1
+                for i in 1..<v.count where abs(v[i].x - last.x) + abs(v[i].y - last.y) >= coarse { last = v[i]; v[n] = last; n += 1 }
+                if n > 2 { v.removeLast(v.count - n) }
+            }
+            p.addLines(between: v); p.closeSubpath()
+            // One long path takes far more time than many short ones
+            if r > 0 {
+                if rims[r] == nil || points > 1500 { rims[r, default: []].append(CGMutablePath()); points = 0 }
+                rims[r]!.last!.addLines(between: v); rims[r]!.last!.closeSubpath(); points += v.count
+            }
+        }
         fills[r] = p
     }
     func draw(_ c: CGContext, _ colour: CGColor, least: Double = 0.6) {
         c.setFillColor(colour); c.setStrokeColor(colour); c.setLineCap(.round); c.setLineJoin(.round)
-        for (r, p) in fills { c.addPath(p); if r > 0 { c.setLineWidth(2 * Double(r) * s.k); c.drawPath(using: .eoFillStroke) } else { c.fillPath(using: .evenOdd) } }
+        for (_, p) in fills { c.addPath(p); c.fillPath(using: .evenOdd) }
+        for (r, all) in rims { c.setLineWidth(2 * Double(r) * s.k); for p in all { c.addPath(p); c.strokePath() } }
         for (r, p) in polys { c.addPath(p); if r > 0 { c.setLineWidth(2 * Double(r) * s.k); c.drawPath(using: .fillStroke) } else { c.fillPath() } }
         for (r, all) in lines { c.setLineWidth(max(least, 2 * Double(r) * s.k)); for p in all { c.addPath(p); c.strokePath() } }
         c.addPath(discs); c.fillPath()
@@ -95,7 +110,7 @@ public struct Painter: Sendable {
             c.saveGState(); c.setAlpha(on ? 0.9 : 0.5); c.beginTransparencyLayer(auxiliaryInfo: nil)
             if o.areas {
                 var pen = Pen(s)
-                for z in fill.zones where z.layer == l && !o.without.contains(.zone(z.zone)) { for a in z.pieces where a.box.touches(view) { pen.fill([a.outer] + a.holes, a.r) } }
+                for z in fill.zones where z.layer == l && !o.without.contains(.zone(z.zone)) { for a in z.pieces where a.box.touches(view) { pen.fill([a.outer] + a.holes, a.r, coarse: 0.3) } }
                 c.saveGState(); c.setAlpha(0.5); c.beginTransparencyLayer(auxiliaryInfo: nil); pen.draw(c, look.copper(l)); c.endTransparencyLayer(); c.restoreGState()
             }
             var pen = Pen(s)

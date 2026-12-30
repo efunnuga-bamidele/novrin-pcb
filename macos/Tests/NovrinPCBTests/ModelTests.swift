@@ -106,9 +106,12 @@ import Testing
         let still = best { c.cacheDisplay(in: c.bounds, to: rep) }
         let zoom = best { c.zoom(by: 1.05); c.cacheDisplay(in: c.bounds, to: rep) }
         let near = best { c.zoom(to: 3e-5); c.zoom(by: 1.01); c.cacheDisplay(in: c.bounds, to: rep) }
+        // The picture in the background comes, and is the right one
+        for _ in 0..<500 where !c.isCrisp { try? await Task.sleep(for: .milliseconds(20)); c.cacheDisplay(in: c.bounds, to: rep) }
+        #expect(c.isCrisp)
         let change = best(3) { m.perform("x") { $0.vias.append(Via(id: $0.newID(), net: 0, at: .zero, size: mm, hole: mm / 2)) } }
         print("large board, ms: still \(still), whole \(zoom), near \(near), change \(change)")
         // Generous: other programs may be busy
-        #expect(still < 100 && zoom < 600 && near < 300 && change < 600)
+        #expect(still < 100 && zoom < 100 && near < 300 && change < 600)
     }
 }

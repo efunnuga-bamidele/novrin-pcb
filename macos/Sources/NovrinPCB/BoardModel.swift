@@ -246,15 +246,16 @@ enum Tool: Hashable {
         if ok, held > 0 { say("\(held) locked \(held == 1 ? "part stays" : "parts stay") in place.") }
     }
     func nudge(_ x: Int, _ y: Int, far: Bool) { let s = far ? grid * 10 : grid; move(by: Pt(x * s, y * s)) }
-    private func middle(_ b: Board, _ r: Set<Ref>) -> Pt? {
+    /// Turning again and again goes round the same place, so that four turns bring everything back.
+    @ObservationIgnored private var pivot: (revision: Int, picked: Set<Ref>, at: Pt)?
+    private func middle(_ r: Set<Ref>) -> Pt? {
         guard r.count > 1 else { return nil }
+        if let pivot, pivot.revision == revision, pivot.picked == r { return pivot.at }
         let boxes = r.compactMap(scene.box)
-        guard let f = boxes.first else { return nil }
-        let m = boxes.dropFirst().reduce(f) { $0.union($1) }.middle
-        return Pt(m.x / grid * grid, m.y / grid * grid)
+        return boxes.first.map { f in free(boxes.dropFirst().reduce(f) { $0.union($1) }.middle) }
     }
     func turn(_ a: Int) {
-        let r = picked, m = middle(board, r)
+        let r = picked, m = middle(r)
         guard !r.isEmpty else { return }
         var held = 0
         perform("Turn") { b in
@@ -269,18 +270,20 @@ enum Tool: Hashable {
                 for i in b.lines.indices where r.contains(.line(b.lines[i].id)) { b.lines[i].a = go(b.lines[i].a); b.lines[i].b = go(b.lines[i].b) }
             }
         }
+        if let m { pivot = (revision, r, m) }
         if held > 0 { say("Locked parts were not turned.") }
     }
     var canFlip: Bool { board.layers > 0 && picked.contains { if case .part = $0 { true } else if case .note = $0 { true } else if case .line = $0 { true } else { false } } }
     /// To the other side of the board.
     func flip() {
-        let r = picked, m = middle(board, r)
+        let r = picked, m = middle(r)
         var held = 0
         perform("Other side") { b in
             for i in b.parts.indices where r.contains(.part(b.parts[i].id)) { if b.parts[i].isLocked { held += 1 } else { b.flipPart(i, over: m?.x) } }
             for i in b.notes.indices where r.contains(.note(b.notes[i].id)) { b.notes[i].isBack.toggle(); b.notes[i].angle = Lengths.angle(-b.notes[i].angle) }
             for i in b.lines.indices where r.contains(.line(b.lines[i].id)) { b.lines[i].isBack.toggle() }
         }
+        if let m { pivot = (revision, r, m) }
         if held > 0 { say("Locked parts were not changed.") }
     }
     func lock(_ on: Bool) { let r = picked; perform(on ? "Lock" : "Unlock") { b in for i in b.parts.indices where r.contains(.part(b.parts[i].id)) { b.parts[i].isLocked = on } } }

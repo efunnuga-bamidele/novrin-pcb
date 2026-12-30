@@ -132,25 +132,56 @@ final class Canvas: NSView, NSMenuItemValidation {
         return o
     }
     /// The board as it was drawn last. Moving the pointer only draws on top of it.
-    private struct Key: Equatable { let stage: Stage, revision: Int, result: Int?, options: Painter.Options, light: Bool, dots: Double }
-    private var kept: (key: Key, image: CGImage)?
-    private(set) var drawn = 0
-    private func base(_ dots: Double) -> CGImage? {
-        let key = Key(stage: stage, revision: model.revision, result: model.result?.revision, options: options, light: model.isLight, dots: dots)
-        if let kept, kept.key == key { return kept.image }
-        let w = Int(bounds.width * dots), h = Int(bounds.height * dots)
+    struct Key: Equatable, Sendable { let stage: Stage, revision: Int, result: Int?, options: Painter.Options, light: Bool, dots: Double }
+    private var kept: (key: Key, image: CGImage, cost: Double)?
+    /// A large board is drawn beside the window; until then the last picture is moved along.
+    private var isPainting = false
+    private static let queue = DispatchQueue(label: "org.novrin.pcb.draw", qos: .userInteractive)
+    static let patience = 0.03
+    private nonisolated static func paint(_ key: Key, _ scene: PCBCore.Scene, _ fill: Fill, _ joins: Joins?) -> CGImage? {
+        let w = Int(key.stage.size.width * key.dots), h = Int(key.stage.size.height * key.dots)
         guard w > 0, h > 0, w < 20_000, h < 20_000, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        c.scaleBy(x: dots, y: dots)
-        Painter(look, stage, options).draw(model.scene, model.fill, model.joins, in: c)
-        guard let i = c.makeImage() else { return nil }
-        kept = (key, i)
-        drawn += 1
-        return i
+        c.scaleBy(x: key.dots, y: key.dots)
+        Painter(key.light ? .light : .dark, key.stage, key.options).draw(scene, fill, joins, in: c)
+        return c.makeImage()
+    }
+    /// True when the picture belongs to the board and the view as they are now.
+    var isCrisp: Bool { kept?.key == key(Double(window?.backingScaleFactor ?? 2)) }
+    private func key(_ dots: Double) -> Key { Key(stage: stage, revision: model.revision, result: model.result?.revision, options: options, light: model.isLight, dots: dots) }
+    private func ground(_ c: CGContext, _ dots: Double) {
+        let key = key(dots)
+        if kept?.key != key {
+            if let kept, kept.cost > Self.patience, kept.key.light == key.light { later(key) } else {
+                let t = CACurrentMediaTime()
+                if let i = Self.paint(key, model.scene, model.fill, model.joins) { kept = (key, i, CACurrentMediaTime() - t) }
+            }
+        }
+        guard let kept else { return }
+        if kept.key.stage == stage { c.interpolationQuality = .none; c.draw(kept.image, in: bounds); return }
+        let old = kept.key.stage, f = k / old.k
+        c.setFillColor(look.ground); c.fill(bounds)
+        c.interpolationQuality = .low
+        c.draw(kept.image, in: CGRect(x: origin.x - old.origin.x * f, y: origin.y - old.origin.y * f, width: old.size.width * f, height: old.size.height * f))
+    }
+    private func later(_ key: Key) {
+        guard !isPainting else { return }
+        isPainting = true
+        let scene = model.scene, fill = model.fill, joins = model.joins
+        Self.queue.async { [weak self] in
+            let t = CACurrentMediaTime(), i = Self.paint(key, scene, fill, joins), cost = CACurrentMediaTime() - t
+            Task { @MainActor in
+                guard let self else { return }
+                self.isPainting = false
+                if let i { self.kept = (key, i, cost) }
+                // Draws again, and asks for the next picture when something has changed meanwhile
+                self.needsDisplay = true
+            }
+        }
     }
     override func draw(_ dirty: NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         let q = Painter(look, stage, options), x = model.scene
-        if let i = base(Double(window?.backingScaleFactor ?? 2)) { c.interpolationQuality = .none; c.draw(i, in: bounds) }
+        ground(c, Double(window?.backingScaleFactor ?? 2))
         if let n = net > 0 ? net : model.lit { q.light(n, x, look.mark, in: c) }
         if let d = shift, case .move(let r) = pressed?.grab { q.carried(r, x, by: d, model.joins, in: c); for t in r { q.mark(t, x, look.mark, moved: d, in: c) } } else {
             if model.isChecked { for f in model.findings.prefix(400) where f.isFault && f.kind != .open { if let p = f.at { ring(p, c) } } }
