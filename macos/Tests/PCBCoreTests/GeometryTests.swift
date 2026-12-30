@@ -107,6 +107,7 @@ func slowDistance(_ a: [Pt], _ b: [Pt], _ n: Int = 400) -> Double {
         let pieces = try r.pieces(where: inside)
         for p in pieces {
             #expect(Geo.area2(p.outer) > 0)
+            for l in [p.outer] + p.holes { #expect(Geo.selfCrossing(l) == nil, "seed \(seed) touches itself") }
             for h in p.holes { #expect(Geo.area2(h) < 0) }
         }
         var checked = 0

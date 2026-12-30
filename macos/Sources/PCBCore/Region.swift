@@ -191,15 +191,23 @@ public struct Region {
         // Loops with the inside to the left
         var used = [Bool](repeating: false, count: n), loops: [[Pt]] = [], owner = [Int32](repeating: -1, count: e.count)
         for h in 0..<n where border(h) && !used[h] {
-            var l: [Pt] = [], g = h
+            // A loop that comes back to one of its corners is cut there: no loop touches itself
+            var l: [(Pt, Int)] = [], at: [Pt: Int] = [:], g = h
+            func close(_ part: ArraySlice<(Pt, Int)>) { for x in part { owner[x.1 >> 1] = Int32(loops.count) }; loops.append(part.map(\.0)) }
             repeat {
                 used[g] = true
-                owner[g >> 1] = Int32(loops.count)
-                l.append(from(g))
+                let p = from(g)
+                if let k = at[p] {
+                    close(l[k...])
+                    for x in l[k...] { at[x.0] = nil }
+                    l.removeSubrange(k...)
+                }
+                at[p] = l.count
+                l.append((p, g))
                 g = next(g)
                 while !border(g) { g = right(g) }
             } while g != h
-            loops.append(l)
+            close(l[...])
         }
         return assemble(e, loops, owner)
     }
