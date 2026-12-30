@@ -337,9 +337,9 @@ enum Tool: Hashable {
         }
     }
     func fillBoard() { guard board.outline.count > 2 else { return say("Draw the outline first.") }; add(.area, board.outline) }
-    func setSize(_ w: Int, _ h: Int) -> String? {
+    @discardableResult func setSize(_ w: Int, _ h: Int, key: String = "size") -> String? {
         let o = board.box.map { Pt($0.x0, $0.y0) } ?? .zero
-        return attempt("Size of the board", key: "size") { $0.outline = Box(o.x, o.y, o.x + w, o.y + h).corners }
+        return attempt("Size of the board", key: key) { $0.outline = Box(o.x, o.y, o.x + w, o.y + h).corners }
     }
     func add(hole a: Pt, _ b: Pt) { let s = holeSize; perform(a == b ? "Add a hole" : "Add a slot") { $0.holes.append(Hole(id: $0.newID(), a, b, size: s)) } }
     func add(text p: Pt) {

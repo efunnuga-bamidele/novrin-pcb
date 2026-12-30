@@ -321,8 +321,8 @@ private struct SettingsView: View {
         let o = model.board.outline, box = model.board.box, isBox = o.isEmpty || o.count == 4 && box.map { Set($0.corners) == Set(o) } == true
         if isBox {
             HStack(alignment: .top, spacing: 8) {
-                ValueEntry("Width of the board", mm: box?.width ?? 0, in: mm...Lengths.farthest) { v in model.setSize(v, max(mm, box?.height ?? v)) }
-                ValueEntry("Height of the board", mm: box?.height ?? 0, in: mm...Lengths.farthest) { v in model.setSize(max(mm, box?.width ?? v), v) }
+                ValueEntry("Width of the board", mm: box?.width ?? 0, in: mm...Lengths.farthest) { v in model.setSize(v, max(mm, box?.height ?? v), key: "width") }
+                ValueEntry("Height of the board", mm: box?.height ?? 0, in: mm...Lengths.farthest) { v in model.setSize(max(mm, box?.width ?? v), v, key: "height") }
             }
         } else if let box { FieldTitle("Outline"); Text("\(Lengths.text(box.width)) × \(Lengths.text(box.height)) mm, drawn with \(o.count) corners").font(.system(size: 13)) }
         Button("Outline from DXF…", action: actions.outline).buttonStyle(.chip)
