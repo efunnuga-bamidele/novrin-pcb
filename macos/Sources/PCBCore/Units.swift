@@ -69,6 +69,8 @@ public enum Texts {
     public static func hasHidden(_ s: String) -> Bool { s.unicodeScalars.contains(where: isHidden) }
     /// Two names are the same when these are the same. The long minus of a diagram is the short one.
     public static func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping.replacingOccurrences(of: "−", with: "-") }
+    /// The same rule as Novrin Schematic has for the names of nets: here the long minus is another sign.
+    public static func name(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping }
     /// R2 comes before R10.
     public static func before(_ a: String, _ b: String) -> Bool { a.compare(b, options: [.numeric, .caseInsensitive]) == .orderedAscending }
 }

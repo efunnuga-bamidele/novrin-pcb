@@ -302,6 +302,8 @@ public struct Check: Sendable {
             if b.nets.allSatisfy({ $0.pins.count < 2 }) { note(.other, "There are no connections yet, so nothing can be said about missing ones.") }
             for n in b.nets where n.pins.count == 1 { note(.other, "\(n.name) has only one pin.", nil, nil, [.net(n.id)]) }
             for p in b.parts where p.isOff { note(.other, "\(p.name) is marked as not on the board.", nil, nil, [.part(p.id)]) }
+            var names: Set<String> = []
+            for n in b.nets where !names.insert(Texts.name(n.name)).inserted { fault(.other, "Two nets are called \(n.name).", nil, nil, [.net(n.id)]) }
             for n in b.nets where !b.classes.contains(where: { $0.name == n.group }) { fault(.other, "\(n.name) has a class that is not there.", nil, nil, [.net(n.id)]) }
         }
     }
